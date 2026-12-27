@@ -265,11 +265,16 @@ public:
                 return false;
             }
 
+            /* Order the APPS SMMU survey reads on the 12 GB piano variant: SMR/S2CR reads immediately after the CDSP handover
+             * can abort with XNU's "Unhandled implementation specific error"; a full-system DSB after each read boots cleanly.
+             * (2x nop and dmb sy also mask the abort, so this is a mitigation, not a proven unique root cause.) */
             uint64_t usedBanks[2] = {0, 0};
             for (uint32_t i = 0; i < groups; ++i) {
                 const uint32_t smr = mmioRd32(smmu, 0x800u + 4u * i);
+                __asm__ volatile("dsb sy" ::: "memory");
                 if (!(smr & 0x80000000u)) continue;
                 const uint32_t s2cr = mmioRd32(smmu, 0xC00u + 4u * i);
+                __asm__ volatile("dsb sy" ::: "memory");
                 if (((s2cr >> 16) & 3u) == 0u) {
                     const uint32_t b = s2cr & 0xFFu;
                     if (b < banks) usedBanks[b / 64u] |= (1ULL << (b % 64u));
